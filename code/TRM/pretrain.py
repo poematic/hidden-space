@@ -77,6 +77,7 @@ class PretrainConfig(pydantic.BaseModel):
     checkpoint_every_eval: bool = False
     eval_interval: Optional[int] = None
     min_eval_interval: Optional[int] = 0 # when to start eval
+    eval_batches: Optional[int] = None # number of batches to evaluate on, None means all
     eval_save_outputs: List[str] = []
 
     ema: bool = False # use Exponential-Moving-Average
@@ -98,6 +99,7 @@ def create_dataloader(config: PretrainConfig, split: str, rank: int, world_size:
     dataset = PuzzleDataset(PuzzleDatasetConfig(
         seed=config.seed,
         dataset_paths=config.data_paths_test if len(config.data_paths_test)>0 and split=="test" else config.data_paths,
+        eval_batches=config.eval_batches,
         rank=rank,
         num_replicas=world_size,
         **kwargs

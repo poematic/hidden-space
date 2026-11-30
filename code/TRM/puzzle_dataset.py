@@ -44,6 +44,7 @@ class PuzzleDatasetConfig(pydantic.BaseModel):
     seed: int
     dataset_paths: List[str]
     global_batch_size: int
+    eval_batches: int = None
     test_set_mode: bool
     epochs_per_iter: int  # Batch X epochs in an iteration to reduce overhead.
     rank: int
@@ -111,6 +112,7 @@ class PuzzleDataset(IterableDataset):
         # State
         self._data = None
         self._iters = 0
+        self._test_iters = 0
 
     def _load_metadata(self, dataset_path) -> PuzzleDatasetMetadata:
         with open(os.path.join(dataset_path, self.split, "dataset.json"), "r") as f:
@@ -166,12 +168,31 @@ class PuzzleDataset(IterableDataset):
         return {k: torch.from_numpy(v) for k, v in batch.items()}
     
     def _iter_test(self):
-        for set_i, (set_name, dataset) in enumerate(self._data.items()):  # type: ignore
-            total_examples = len(dataset["inputs"])
+        batch_size = self.config.global_batch_size
+        batch_counts = [
+            (len(dataset["inputs"]) + batch_size - 1) // batch_size
+            for dataset in self._data.values()
+        ]
+        self._test_iters += 1
+        limit = self.config.eval_batches
+        total_batches = sum(batch_counts)
+        selected_batches = None
+        if limit is not None and limit < total_batches:
+            # Every rank samples the same global batches before taking its local slice.
+            rng = np.random.default_rng([self.config.seed, self._test_iters])
+            selected_batches = np.sort(rng.choice(total_batches, size=limit, replace=False))
 
-            # Load examples one by one
-            start_index = 0
-            while start_index < total_examples:
+        batch_offset = 0
+        for (set_name, dataset), batch_count in zip(self._data.items(), batch_counts):
+            total_examples = len(dataset["inputs"])
+            batch_indices = range(batch_count)
+            if selected_batches is not None:
+                first, last = selected_batches.searchsorted([batch_offset, batch_offset + batch_count])
+                batch_indices = selected_batches[first:last] - batch_offset
+            batch_offset += batch_count
+
+            for batch_index in batch_indices:
+                start_index = int(batch_index) * batch_size
                 # Compute indices
                 end_index = min(total_examples, start_index + self.config.global_batch_size)
                 
@@ -194,9 +215,6 @@ class PuzzleDataset(IterableDataset):
                 })
 
                 yield set_name, batch, end_index - start_index
-                
-                # Advance to next batch
-                start_index += self.config.global_batch_size
 
     def _iter_train(self):
         for set_name, dataset in self._data.items():  # type: ignore
