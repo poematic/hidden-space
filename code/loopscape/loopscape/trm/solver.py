@@ -370,7 +370,7 @@ class TRMSolver(Solver):
             if track_res:
                 residual_history.append(_rms_update(carry.inner_carry.z_H, prev_z_H).tolist())
                 prev_z_H = carry.inner_carry.z_H
-            if bool(carry.halted.all()) or steps >= cap:
+            if steps >= cap:
                 break
 
         extra = {"q_halt_logits": last_outputs["q_halt_logits"].float().cpu().tolist(),
