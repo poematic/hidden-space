@@ -1,30 +1,11 @@
-"""TRM solver -- Tiny Recursive Model (arXiv:2510.04871).
-
-TRM is the HRM/EqR-family recursive reasoner distilled to its essence: a single
-tiny 2-layer network ``L_level`` updates both latents -- ``z_L`` (the "reasoning"
-latent, ``z`` in the paper) against the input injection, then ``z_H`` (the
-"answer" latent, ``y``) against ``z_L`` -- for ``H_cycles x L_cycles`` inner
-iterations per ACT outer step.  Unlike EqR it is **fully deterministic**: latents
-reset to fixed trained ``H_init``/``L_init`` buffers (no random init, no per-step
-noise), so there is no ``seed`` knob and initial-condition sweeps are specified
-purely via injected ``z_H``/``z_L``.  Eval-mode ACT halting is a fixed
-``halt_max_steps`` (16), exactly like EqR; the learned halting signal is exposed
-as ``extra["q_halt_logits"]``.
-
-Only the **maze** task has a public checkpoint: Samsung released no weights, so
-``load()`` fetches alphaXiv's independent reproduction of the paper's Maze-Hard
-recipe (83.67% exact accuracy vs the paper's 85.3%; see
-:mod:`_trm_download`).  The latent shape is ``(B, 916, 512)`` = ``(B, seq_len
-900 + puzzle_emb_len 16, hidden)`` -- the same family as EqR's maze latents.
-
-The model code is vendored under ``loopscape/trm/_vendor`` (upstream files with
-imports made package-relative; see that package's docstring).
-"""
+"""TRM solver for Maze-Hard and local Sudoku checkpoints."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import List, Optional, Union
 
 import torch
+import yaml
 
 from ..puzzle import Grid
 from ..tasks import get_task
@@ -58,9 +39,15 @@ _TRM_MAZE_CONFIG = dict(
     puzzle_emb_ndim=512,
 )
 
-_TRM_CONFIG = {"maze": _TRM_MAZE_CONFIG}
-
-_PREFIX = "model."   # checkpoint keys are ACTLossHead-wrapped: model.inner.*
+# Default recipe for the 9x9 Sudoku run. Use all_config.yaml for other runs.
+_TRM_SUDOKU_CONFIG = dict(
+    _TRM_MAZE_CONFIG,
+    seq_len=81,
+    vocab_size=11,
+    L_cycles=6,
+    pos_encodings="none",
+    mlp_t=True,
+)
 
 
 def _rms_update(z_new: torch.Tensor, z_old: torch.Tensor) -> torch.Tensor:
@@ -70,9 +57,12 @@ def _rms_update(z_new: torch.Tensor, z_old: torch.Tensor) -> torch.Tensor:
 
 
 def _extract_state_dict(ckpt) -> dict:
-    """Strip the ACTLossHead ``model.`` prefix from a TRM training checkpoint."""
-    sd = ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt and not hasattr(ckpt["model"], "shape") else ckpt
-    return {k[len(_PREFIX):] if k.startswith(_PREFIX) else k: v for k, v in sd.items()}
+    """Remove the torch.compile and ACTLossHead prefixes."""
+    state = ckpt.get("model", ckpt)
+    return {
+        key.removeprefix("_orig_mod.").removeprefix("model."): value
+        for key, value in state.items()
+    }
 
 
 def _to_device(carry, device):
@@ -92,7 +82,7 @@ def _latent_shape(model, batch) -> tuple:
 
 
 def _prepare_latent(z, model, batch, name: str):
-    """Validate/broadcast a user-supplied z_H or z_L to (B, seq_len+16, hidden)."""
+    """Validate/broadcast a user-supplied z_H or z_L to (B, seq_len+puzzle_emb_len, hidden)."""
     device = next(model.parameters()).device
     dtype = model.inner.forward_dtype
     expected = _latent_shape(model, batch)
@@ -155,34 +145,44 @@ class TRMSolver(Solver):
         dtype: torch.dtype = torch.float32,
         config_overrides: Optional[dict] = None,
         task: str = "maze",
+        config_path: Optional[str] = None,
         **kwargs,
     ) -> "TRMSolver":
-        """Build the maze TRM and load the alphaXiv reproduction weights.
+        """Load Maze-Hard or a local 9×9 Sudoku TRM checkpoint.
 
-        ``task="maze"`` is the only task with public weights (Samsung released
-        none; the Sudoku reproductions on the Hub use different arch variants).
-        ``checkpoint`` may point to a local ``step_*``/``.pt`` state dict from
-        the upstream trainer (e.g. your own run), which is used as-is.
+        For Sudoku, use all_config.yaml next to the checkpoint when available,
+        or pass config_path explicitly. Otherwise use the Sudoku recipe above.
         """
         from ._vendor.trm import TinyRecursiveReasoningModel_ACTV1
 
-        t = get_task(task)
-        if t.name not in _TRM_CONFIG:
-            raise ValueError(f"TRM has no public checkpoint/config for task {t.name!r}; "
-                             f"available: {sorted(_TRM_CONFIG)}")
+        task = get_task(task)
+        sudoku = task.name == "sudoku"
+        if task.name == "maze":
+            cfg = dict(_TRM_MAZE_CONFIG)
+            ckpt_path = ensure_trm_checkpoint(checkpoint, task=task.name)
+        elif sudoku:
+            if checkpoint is None:
+                raise ValueError("Pass a local Sudoku checkpoint.")
+            ckpt_path = Path(checkpoint)
+            cfg = dict(_TRM_SUDOKU_CONFIG)
+            arch_path = Path(config_path) if config_path else ckpt_path.with_name("all_config.yaml")
+            if config_path or arch_path.is_file():
+                arch = yaml.safe_load(arch_path.read_text(encoding="utf-8"))["arch"]
+                if arch["name"] != "recursive_reasoning.trm@TinyRecursiveReasoningModel_ACTV1":
+                    raise ValueError(f"Unsupported TRM architecture: {arch['name']}")
+                cfg.update(arch)
+        else:
+            raise ValueError(f"Unsupported TRM task: {task.name}")
 
-        cfg = dict(_TRM_CONFIG[t.name])
+        state_dict = _extract_state_dict(
+            torch.load(ckpt_path, map_location="cpu", weights_only=sudoku)
+        )
         cfg["forward_dtype"] = {torch.float32: "float32", torch.bfloat16: "bfloat16",
                                 torch.float16: "float16"}.get(dtype, "float32")
         if config_overrides:
             cfg.update(config_overrides)
 
         model = TinyRecursiveReasoningModel_ACTV1(cfg)
-
-        ckpt_path = ensure_trm_checkpoint(checkpoint, task=t.name)
-        ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-        state_dict = _extract_state_dict(ckpt)
-
         missing, unexpected = model.load_state_dict(state_dict, strict=False)
         # Non-persistent buffers (rotary caches, sparse-embedding locals) may be absent.
         real_missing = [k for k in missing
@@ -195,7 +195,7 @@ class TRMSolver(Solver):
 
         model = model.to(device=device, dtype=dtype)
         model.eval()
-        return cls(model, device=device, task=t)
+        return cls(model, device=device, task=task)
 
     # ------------------------------------------------------------------ solve
     @torch.no_grad()
@@ -211,7 +211,7 @@ class TRMSolver(Solver):
         z_L: Optional["torch.Tensor"] = None,
         **model_kwargs,
     ) -> SolveResult:
-        """Solve a maze with TRM.
+        """Solve one puzzle with TRM.
 
         TRM is **deterministic**: with default inits the result is a pure
         function of the puzzle, and with injected latents a pure function of
@@ -220,7 +220,7 @@ class TRMSolver(Solver):
         Parameters
         ----------
         z_H, z_L    : optional starting latents, each of shape
-                      ``(seq_len + 16, hidden)`` = ``(916, 512)`` for maze (or
+                      ``(seq_len + puzzle_emb_len, hidden)`` = ``(916, 512)`` for maze (or
                       batched with a leading 1).  Either may be given
                       independently; the other keeps its trained
                       ``H_init``/``L_init`` reset.  ``z_H`` is the answer
@@ -230,7 +230,7 @@ class TRMSolver(Solver):
                       length, default 16).
         return_latents : record per-step latents in ``extra["z_H_history"]`` /
                       ``extra["z_L_history"]`` as float32 CPU tensors of shape
-                      ``(steps, seq_len+16, hidden)``; also fills ``residuals``
+                      ``(steps, seq_len+puzzle_emb_len, hidden)``; also fills ``residuals``
                       with the per-step RMS update ``||z_H(t) - z_H(t-1)||``.
         return_residuals : fill ``residuals`` only, without storing the (large)
                       latent histories -- the cheap way to get convergence
@@ -316,7 +316,7 @@ class TRMSolver(Solver):
     ) -> BatchSolveResult:
         """Solve the same puzzle from B injected latent conditions in one batch.
 
-        ``z_H`` / ``z_L`` are batched starting latents of shape ``(B, 916, 512)``
+        ``z_H`` / ``z_L`` are batched starting latents of shape ``(B, seq_len + puzzle_emb_len, hidden)``
         (either may be given; the other keeps its trained default init).
         ``initial_latents`` is accepted as an alias for ``z_H`` -- the answer
         latent, TRM's closest analogue of FPRM's single latent -- to match the
@@ -325,20 +325,16 @@ class TRMSolver(Solver):
 
         ``intermediates`` come back shaped ``[steps][B]`` so
         ``np.swapaxes(np.array(result.intermediates), 0, 1)`` gives
-        ``(B, steps, 30, 30)`` like the other solvers.  With
-        ``return_latents=True``, ``extra["z_H_history"]`` / ``z_L_history`` are
-        ``(steps, B, 916, 512)`` float32 CPU tensors and ``residual_history``
-        is ``[steps][B]`` RMS z_H updates.  ``return_residuals=True`` fills
-        ``residual_history`` alone, without the latent histories (which cost
-        ~3.8 MB per condition per step in float32) -- use this for large
-        basin sweeps where only convergence times are needed.
+        ``(B, steps, rows, cols)``. With ``return_latents=True``, the latent
+        histories are float32 CPU tensors shaped ``(steps, B, seq, hidden)``.
+        Use ``return_residuals=True`` to record only the RMS z_H updates.
         """
         if initial_latents is not None:
             if z_H is not None:
                 raise ValueError("Pass either initial_latents (alias for z_H) or z_H, not both.")
             z_H = initial_latents
         if z_H is None and z_L is None:
-            raise ValueError("Provide z_H/initial_latents and/or z_L of shape (B, 916, 512).")
+            raise ValueError("Provide z_H/initial_latents and/or z_L.")
         if max_steps is not None:
             self.model.config.halt_max_steps = int(max_steps)
 

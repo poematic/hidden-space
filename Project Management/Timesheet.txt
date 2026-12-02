@@ -36,3 +36,5 @@
 14.11.26	09:45-13:00		3h	T	Examine Sudoku 4x4 Training result and lauching Sudoku 9x9 Test Training
 		14:30-16:00		1h30m	T	Prepare Sudoku 9x9 Training run
 16.11.26	09:00-12:30		3h30m	T	Examining fastest training configuration
+		14:30-18:30		4h	T	Examining Sudoku 9x9 Training run, studying visualization techniques
+17.11.26	08:00-13:00		5h	T	Adaption von loopscape für TRM 4x4
