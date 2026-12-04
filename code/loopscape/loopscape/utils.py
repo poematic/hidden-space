@@ -28,9 +28,11 @@ def batched_apply(fn, x, batch_size=1024, dim=0, max_workers=1, pad_dim=None):
         chunks = torch.split(x, batch_size, dim=dim)
         if max_workers > 1:
             with ThreadPoolExecutor(max_workers=max_workers) as ex:
-                ys = list(ex.map(fn, chunks))
+                results = list(ex.map(fn, chunks))
         else:
-            ys = [fn(chunk) for chunk in chunks]
+            results = [fn(chunk) for chunk in chunks]
+
+        ys, solved = zip(*results)
 
         if pad_dim is not None:
             target = max(y.shape[pad_dim] for y in ys)
@@ -46,7 +48,7 @@ def batched_apply(fn, x, batch_size=1024, dim=0, max_workers=1, pad_dim=None):
 
             ys = [_pad(y) for y in ys]
 
-        return torch.cat(ys, dim=dim)
+        return torch.cat(ys, dim=dim), torch.cat(solved, dim=dim)
 
 
 import gzip, io
