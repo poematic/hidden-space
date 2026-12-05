@@ -38,3 +38,7 @@
 16.11.26	09:00-12:30		3h30m	T	Examining fastest training configuration
 		14:30-18:30		4h	T	Examining Sudoku 9x9 Training run, studying visualization techniques
 17.11.26	08:00-13:00		5h	T	Adaption von loopscape für TRM 4x4
+		14:15-18:00		3h45m	T	Creating latent space visualistions (convergence time)
+		19:00-21:15		2h15m	T	Tidying up all files, including the old repo, pushing to new repo, writing summary 
+18.11.26	08:45-13:15	-30m	4h	T	Visualizing Model solving 9x9 Sudokus, preparing meeting presentation
+		14:30-15:30		1h	T	Meeting
