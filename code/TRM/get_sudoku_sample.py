@@ -1,6 +1,6 @@
 """
 Usage:
-python get_train_sample.py \
+python get_sudoku_sample.py \
   --data_dir data/<data directory> \
   --split train \
   --num_samples 1
