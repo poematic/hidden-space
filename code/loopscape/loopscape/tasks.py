@@ -22,7 +22,7 @@ Look up a task by name with :func:`get_task`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
@@ -142,31 +142,28 @@ def _sudoku_cell_to_char(v: int) -> str:
     return str(v) if 1 <= v <= 9 else "."
 
 
-def _sudoku_is_valid(grid: Grid) -> bool:
-    """True iff every row, column and 3x3 box is a permutation of 1..9."""
-    want = set(range(1, 10))
-    for r in range(9):
-        if set(grid[r]) != want:
-            return False
-    for c in range(9):
-        if {grid[r][c] for r in range(9)} != want:
-            return False
-    for br in range(0, 9, 3):
-        for bc in range(0, 9, 3):
-            if {grid[br + i][bc + j] for i in range(3) for j in range(3)} != want:
-                return False
-    return True
-
-
 def _sudoku_is_solved(task: Task, puzzle: PuzzleLike, solution: Grid) -> bool:
-    g = task.parse(puzzle)
-    givens_ok = all(g[r][c] == 0 or g[r][c] == solution[r][c]
-                    for r in range(9) for c in range(9))
-    return givens_ok and _sudoku_is_valid(solution)
+    n = task.rows
+    box = 2 if n == 4 else 3
+    digits = set(range(1, n + 1))
+
+    for r, row in enumerate(task.parse(puzzle)):
+        if any(value and value != solution[r][c] for c, value in enumerate(row)):
+            return False
+
+    return (
+        all(set(row) == digits for row in solution)
+        and all(set(col) == digits for col in zip(*solution))
+        and all(
+            {solution[r + i][c + j] for i in range(box) for j in range(box)} == digits
+            for r in range(0, n, box)
+            for c in range(0, n, box)
+        )
+    )
 
 
 SUDOKU = Task(
-    name="sudoku",
+    name="sudoku_9x9",
     board=(9, 9),
     vocab_size=11,
     _char_to_cell=_sudoku_char_to_cell,
@@ -175,6 +172,9 @@ SUDOKU = Task(
     _token_to_cell=lambda t: t - 1,
     _is_solved=_sudoku_is_solved,
 )
+
+
+SUDOKU_4X4 = replace(SUDOKU, name="sudoku_4x4", board=(4, 4), vocab_size=6)
 
 
 # -------------------------------------------------------------------- Maze task
@@ -273,7 +273,7 @@ def maze_shortest_path_length(maze: PuzzleLike) -> int:
 
 # ------------------------------------------------------------------- registry
 
-_TASKS: Dict[str, Task] = {SUDOKU.name: SUDOKU, MAZE.name: MAZE}
+_TASKS: Dict[str, Task] = {SUDOKU_4X4.name: SUDOKU_4X4, SUDOKU.name: SUDOKU, MAZE.name: MAZE}
 
 
 def get_task(task: Union[str, Task]) -> Task:

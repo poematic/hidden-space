@@ -148,7 +148,7 @@ class TRMSolver(Solver):
         config_path: Optional[str] = None,
         **kwargs,
     ) -> "TRMSolver":
-        """Load Maze-Hard or a local 9×9 Sudoku TRM checkpoint.
+        """Load Maze-Hard or a local 4x4 or 9×9 Sudoku TRM checkpoint.
 
         For Sudoku, use all_config.yaml next to the checkpoint when available,
         or pass config_path explicitly. Otherwise use the Sudoku recipe above.
@@ -156,7 +156,7 @@ class TRMSolver(Solver):
         from ._vendor.trm import TinyRecursiveReasoningModel_ACTV1
 
         task = get_task(task)
-        sudoku = task.name == "sudoku"
+        sudoku = task.name in ("sudoku_4x4", "sudoku_9x9")
         if task.name == "maze":
             cfg = dict(_TRM_MAZE_CONFIG)
             ckpt_path = ensure_trm_checkpoint(checkpoint, task=task.name)
@@ -164,7 +164,7 @@ class TRMSolver(Solver):
             if checkpoint is None:
                 raise ValueError("Pass a local Sudoku checkpoint.")
             ckpt_path = Path(checkpoint)
-            cfg = dict(_TRM_SUDOKU_CONFIG)
+            cfg = dict(_TRM_SUDOKU_CONFIG, seq_len=task.seq_len, vocab_size=task.vocab_size)
             arch_path = Path(config_path) if config_path else ckpt_path.with_name("all_config.yaml")
             if config_path or arch_path.is_file():
                 arch = yaml.safe_load(arch_path.read_text(encoding="utf-8"))["arch"]
