@@ -339,7 +339,20 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
             
             # Postprocess
             count = max(reduced_metrics["count"], 1)  # Avoid NaNs
-            reduced_metrics = {f"train/{k}": v / (global_batch_size if k.endswith("loss") else count) for k, v in reduced_metrics.items()}
+            reduced_metrics = {
+                f"train/{k}": v if k == "count" else v / (
+                    global_batch_size if k.endswith("loss") else count
+                )
+                for k, v in reduced_metrics.items()
+            }
+
+            print(f"\nStep {train_state.step}:")
+            for k, v in reduced_metrics.items():
+                print(f"  {k}: {v:.6f}")
+            
+            if reduced_metrics["train/count"] == 0:
+                for k in ("accuracy", "exact_accuracy", "q_halt_accuracy", "count", "steps"):
+                    reduced_metrics.pop(f"train/{k}")
 
             reduced_metrics["train/lr"] = lr_this_step
             return reduced_metrics
@@ -453,8 +466,10 @@ def evaluate(
 
                 # Postprocess
                 for set_name, m in reduced_metrics.items():
-                    count = m.pop("count")
-                    reduced_metrics[set_name] = {k: v / count for k, v in m.items()}
+                    count = m["count"]
+                    reduced_metrics = {
+                        f"eval/{k}": v if k == "count" else v / count for k, v in m.items()
+                    }
 
         # Run evaluators
         if rank == 0:
