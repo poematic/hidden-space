@@ -345,16 +345,16 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
                 )
                 for k, v in reduced_metrics.items()
             }
-
-            print(f"\nStep {train_state.step}:")
-            for k, v in reduced_metrics.items():
-                print(f"  {k}: {v:.6f}")
             
             if reduced_metrics["train/count"] == 0:
                 for k in ("accuracy", "exact_accuracy", "q_halt_accuracy", "count", "steps"):
                     reduced_metrics.pop(f"train/{k}")
 
             reduced_metrics["train/lr"] = lr_this_step
+
+            print(f"\nStep {train_state.step}:")
+            for k, v in reduced_metrics.items():
+                print(f"  {k}: {v:.6f}")
             return reduced_metrics
 
 def evaluate(
@@ -631,22 +631,7 @@ def launch(hydra_config: DictConfig):
         ema_helper.register(train_state.model)
 
     # Training Loop
-    for _iter_id in range(total_iters): # train_iters is the number of epochs between evaluations
-        print (f"[Rank {RANK}, World Size {WORLD_SIZE}]: Epoch {_iter_id * train_epochs_per_iter}")
-
-        ############ Train Iter
-        if RANK == 0:
-            print("TRAIN")
-        train_state.model.train()
-        for set_name, batch, global_batch_size in train_loader:
-            metrics = train_batch(config, train_state, batch, global_batch_size, rank=RANK, world_size=WORLD_SIZE)
-
-            if RANK == 0 and metrics is not None:
-                wandb.log(metrics, step=train_state.step)
-                progress_bar.update(train_state.step - progress_bar.n)  # type: ignore
-            if config.ema:
-                ema_helper.update(train_state.model)
-
+    def eval_wrap(_iter_id, train_state): 
         if _iter_id >= config.min_eval_interval:
             ############ Evaluation
             if RANK == 0:
@@ -678,6 +663,55 @@ def launch(hydra_config: DictConfig):
 
             if config.ema:
                 del train_state_eval
+                
+            train_state.model.train()
+                
+    eval_each_step = False
+    each_step_counter = 0
+    each_step_limit = 50
+    for _iter_id in range(total_iters): # train_iters is the number of epochs between evaluations
+        print (f"[Rank {RANK}, World Size {WORLD_SIZE}]: Epoch {_iter_id * train_epochs_per_iter}")
+
+        ############ Train Iter
+        if RANK == 0:
+            print("TRAIN")
+        train_state.model.train()
+        for set_name, batch, global_batch_size in train_loader:
+            metrics = train_batch(config, train_state, batch, global_batch_size, rank=RANK, world_size=WORLD_SIZE)
+
+            if RANK == 0 and metrics is not None:
+                wandb.log(metrics, step=train_state.step)
+                progress_bar.update(train_state.step - progress_bar.n)  # type: ignore
+            if config.ema:
+                ema_helper.update(train_state.model)
+                
+            if (
+                not eval_each_step
+                and each_step_counter == 0
+                and _iter_id >= config.min_eval_interval
+            ):
+                trigger = (
+                    RANK == 0
+                    and metrics is not None
+                    and metrics.get("train/exact_accuracy", 0.0) > 0.8
+                )
+
+                if WORLD_SIZE > 1:
+                    flag = torch.tensor([trigger], dtype=torch.int32, device="cuda")
+                    dist.broadcast(flag, src=0)
+                    trigger = bool(flag.item())
+
+                eval_each_step = trigger
+                
+            if eval_each_step:
+                if each_step_counter < each_step_limit:
+                    eval_wrap(_iter_id, train_state)
+                    each_step_counter += 1
+                else:
+                    eval_each_step = False
+                
+        if not eval_each_step:
+            eval_wrap(_iter_id, train_state)
 
     # finalize
     if dist.is_initialized():
