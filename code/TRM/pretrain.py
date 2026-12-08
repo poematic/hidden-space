@@ -5,6 +5,7 @@ import math
 import yaml
 import shutil
 import copy
+import random
 
 import torch
 import torch.distributed as dist
@@ -288,7 +289,36 @@ def create_evaluators(config: PretrainConfig, eval_metadata: PuzzleDatasetMetada
 
     return evaluators
 
-def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, global_batch_size: int, rank: int, world_size: int):
+def append_sudoku(config, filename, step, puzzle, solution):
+    puzzle, solution = (
+        "".join("." if token <= 1 else str(token - 1) for token in grid)
+        for grid in (puzzle, solution)
+    )
+    directory = config.checkpoint_path or "."
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, filename), "a", encoding="utf-8") as file:
+        file.write(f"{step}\t{puzzle}\t{solution}\n")
+
+
+def log_solved_train_sample(config, train_state, solved, rank, world_size, cpu_group):
+    indices = solved.nonzero(as_tuple=True)[0].tolist()
+    candidate = None
+    if indices:
+        index = random.choice(indices)
+        data = train_state.carry.current_data
+        candidate = (len(indices), data["inputs"][index].tolist(), data["labels"][index].tolist())
+
+    candidates = [candidate]
+    if world_size > 1:
+        candidates = [None] * world_size if rank == 0 else None
+        dist.gather_object(candidate, candidates, dst=0, group=cpu_group)
+    if rank == 0:
+        candidates = [item for item in candidates if item is not None]
+        _, puzzle, solution = random.choices(candidates, weights=[item[0] for item in candidates])[0]
+        append_sudoku(config, "solved_at_train.txt", train_state.step, puzzle, solution)
+
+
+def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, global_batch_size: int, rank: int, world_size: int, cpu_group=None):
     train_state.step += 1
     if train_state.step > train_state.total_steps:  # At most train_total_steps
         return
@@ -302,7 +332,9 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
             train_state.carry = train_state.model.initial_carry(batch)  # type: ignore
 
     # Forward
-    train_state.carry, loss, metrics, _, _ = train_state.model(carry=train_state.carry, batch=batch, return_keys=[])
+    train_state.carry, loss, metrics, outputs, _ = train_state.model(
+        carry=train_state.carry, batch=batch, return_keys=["solved"]
+    )
 
     ((1 / global_batch_size) * loss).backward()
 
@@ -331,11 +363,18 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
         # Reduce and reconstruct
         metric_values = torch.stack([metrics[k] for k in metric_keys])
         if world_size > 1:
-            dist.reduce(metric_values, dst=0)
+            dist.all_reduce(metric_values)
+
+        solved_count = int(metric_values[metric_keys.index("exact_accuracy")].item())
+        if solved_count:
+            log_solved_train_sample(config, train_state, outputs["solved"], rank, world_size, cpu_group)
 
         if rank == 0:
             metric_values = metric_values.cpu().numpy()
             reduced_metrics = {k: metric_values[i] for i, k in enumerate(metric_keys)}
+            finished_count = int(reduced_metrics["count"])
+            if finished_count:
+                print(f"Step {train_state.step}: {solved_count}/{finished_count} solved")
             
             # Postprocess
             count = max(reduced_metrics["count"], 1)  # Avoid NaNs
@@ -349,6 +388,8 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
             if reduced_metrics["train/count"] == 0:
                 for k in ("accuracy", "exact_accuracy", "q_halt_accuracy", "count", "steps"):
                     reduced_metrics.pop(f"train/{k}")
+            else:
+                reduced_metrics["train/solved_count"] = solved_count
 
             reduced_metrics["train/lr"] = lr_this_step
 
@@ -385,6 +426,7 @@ def evaluate(
 
         carry = None
         processed_batches = 0
+        solved_sample = None
         
         for set_name, batch, global_batch_size in eval_loader:
             processed_batches += 1
@@ -400,7 +442,8 @@ def evaluate(
             inference_steps = 0
             while True:
                 carry, loss, metrics, preds, all_finish = train_state.model(
-                    carry=carry, batch=batch, return_keys=return_keys
+                    carry=carry, batch=batch,
+                    return_keys=return_keys | {"solved"} if solved_sample is None else return_keys,
                 )
                 inference_steps += 1
 
@@ -409,6 +452,14 @@ def evaluate(
 
             if rank == 0:
                 print(f"  Completed inference in {inference_steps} steps")
+
+            if solved_sample is None:
+                indices = preds["solved"].nonzero(as_tuple=True)[0]
+                if indices.numel():
+                    index = indices[0].item()
+                    solved_sample = (batch["inputs"][index].tolist(), batch["labels"][index].tolist())
+                if "solved" not in return_keys:
+                    del preds["solved"]
 
             for collection in (batch, preds):
                 for k, v in collection.items():
@@ -436,6 +487,15 @@ def evaluate(
 
             del metrics
 
+        solved_samples = [solved_sample]
+        if world_size > 1:
+            solved_samples = [None] * world_size if rank == 0 else None
+            dist.gather_object(solved_sample, solved_samples, dst=0, group=cpu_group)
+        if rank == 0:
+            sample = next((sample for sample in solved_samples if sample is not None), None)
+            if sample is not None:
+                append_sudoku(config, "solved_at_eval.txt", train_state.step, *sample)
+
         # concatenate save preds
         save_preds = {k: torch.cat(v, dim=0) for k, v in save_preds.items()}
 
@@ -455,21 +515,14 @@ def evaluate(
                 dist.reduce(metric_values, dst=0)
 
             if rank == 0:
-                reduced_metrics = metric_values.cpu().numpy()
+                totals = dict(zip(metric_keys, metric_values.sum(dim=0).cpu().tolist()))
+                count = int(totals["count"])
                 reduced_metrics = {
-                    set_name: {
-                        metric_name: reduced_metrics[set_id, metric_id]
-                        for metric_id, metric_name in enumerate(metric_keys)
-                    }
-                    for set_id, set_name in enumerate(set_ids)
+                    f"eval/{k}": v / max(count, 1)
+                    for k, v in totals.items() if k != "count"
                 }
-
-                # Postprocess
-                for set_name, m in reduced_metrics.items():
-                    count = m["count"]
-                    reduced_metrics = {
-                        f"eval/{k}": v if k == "count" else v / count for k, v in m.items()
-                    }
+                reduced_metrics["eval/count"] = count
+                reduced_metrics["eval/solved_count"] = int(totals["exact_accuracy"])
 
         # Run evaluators
         if rank == 0:
@@ -677,7 +730,10 @@ def launch(hydra_config: DictConfig):
             print("TRAIN")
         train_state.model.train()
         for set_name, batch, global_batch_size in train_loader:
-            metrics = train_batch(config, train_state, batch, global_batch_size, rank=RANK, world_size=WORLD_SIZE)
+            metrics = train_batch(
+                config, train_state, batch, global_batch_size, rank=RANK,
+                world_size=WORLD_SIZE, cpu_group=CPU_PROCESS_GROUP,
+            )
 
             if RANK == 0 and metrics is not None:
                 wandb.log(metrics, step=train_state.step)
