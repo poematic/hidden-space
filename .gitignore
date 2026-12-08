@@ -4,3 +4,4 @@ checkpoints/
 code/TRM/wandb/
 code/TRM/outputs
 .vscode/
+~$*.xlsx
