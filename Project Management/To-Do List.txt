@@ -8,9 +8,10 @@ Wenn kein stochastisches Modell untersucht wird:
 Train TRM on 1, 2 Datasets and visualize its hidden space
 
 UNTIL NEXT MEETING
++ basins.ipynb zurücksetzen und eigenes notebook erstellen
 * Bei Sudoku 9x9 nicht auf allen Test-Samples evaluieren, sondern auf immer denselben; diese aber zu Beginn zufällig auswählen. Dann eval/exact_accuracy ansehen, vielleicht bei jenem Checkpoint anfangen, wo exact accuracy zu steigen beginnt; es sollten die Schwierigkeiten der Sudokus gut darin repräsentiert sein
 * Sudoku 9x9 auf Studentenserver laufen lassen
-	* Zugang anfordern
+	- Zugang anfordern
 * Evaluation nicht jede Trainloader Epoche durchführen, sondern bei viel mehr, um Speedup zu erzielen. Wenn man dann eine genauere Auflösung möchte, von Checkpoint an wegtrainieren
 * Den Correctness Plot über den Convergence Plot legen; vielleicht als grauer Shade..., entweder als 3. Plot oder als einzelnen
 * Schauen, ob die Hidden-Dimension von 512 nicht für 4x4 Sudoku zu viel ist, d.h. ob die Performance die gleiche bleibt, wenn man diese reduziert.
@@ -18,7 +19,6 @@ UNTIL NEXT MEETING
 * Trajektorien-Visualisierung
 * TRM zu stochastischem Modell modifizieren, indem man den initialen latent space zufällig zieht, sodass sich verschiedene Trajektorien ergeben, und dann per majority voting jene Lösung wählen, die am öftesten erzielt wurde (Oder eine Ähnliche Methode -> Internetrecherche).
 * Feature in jupyter notebook, damit alle Einstellungen automatisch abgenommen und zu einem Resultat gespeichert werden, um Reproduzierbarkeit zu gewährleisten
-* basins.ipynb zurücksetzen und eigenes notebook erstellen
 
 META
 * hidden Visualisierungen auf next level heben: Dorthin gelangen, dass sich eine Trajektorie in einem falschen Attraktor verfängt

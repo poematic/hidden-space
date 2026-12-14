@@ -69,4 +69,4 @@
 		22:45-23:45		1h	T	Write Meeting Agenda
 09.12.26	14:00-15:00		1h	T	Prepare presentation
 		15:30-16:00		30m	T	Meeting
-14.12.26	08:45-
+14.12.26	08:45-12:30	-45m	3h	T	Tidy up repo, create TRM basins notebook
