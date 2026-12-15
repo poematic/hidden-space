@@ -10,7 +10,7 @@ Train TRM on 1, 2 Datasets and visualize its hidden space
 UNTIL NEXT MEETING
 + basins.ipynb zurücksetzen und eigenes notebook erstellen
 + Test TRM_basins.ipynb in der neuen Location
-2 Feature in jupyter notebook, damit alle Einstellungen automatisch abgenommen und zu einem Resultat gespeichert werden, um Reproduzierbarkeit zu gewährleisten
++ Feature in jupyter notebook, damit alle Einstellungen automatisch abgenommen und zu einem Resultat gespeichert werden, um Reproduzierbarkeit zu gewährleisten
 3 Den Correctness Plot über den Convergence Plot legen; vielleicht als grauer Shade..., entweder als 3. Plot oder als einzelnen
 4 Sudoku 9x9 auf Studentenserver laufen lassen
 * Bei Sudoku 9x9 nicht auf allen Test-Samples evaluieren, sondern auf immer denselben; diese aber zu Beginn zufällig auswählen. Dann eval/exact_accuracy ansehen, vielleicht bei jenem Checkpoint anfangen, wo exact accuracy zu steigen beginnt; es sollten die Schwierigkeiten der Sudokus gut darin repräsentiert sein
