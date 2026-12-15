@@ -73,3 +73,4 @@
 		14:00-19:15	-30m	4h45m	T	Implement Visualization storage system
 15.12.26	10:15-12:45	-15m	2h15m	T	Finish storage system for Sudoku 9x9 and 4x4
 		14:15-16:15
+		18:15-
