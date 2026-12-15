@@ -1,4 +1,5 @@
 code/TRM/data/
+Visualizations/
 __pycache__/
 checkpoints/
 code/TRM/wandb/
