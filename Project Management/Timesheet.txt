@@ -74,3 +74,4 @@
 15.12.26	10:15-12:45	-15m	2h15m	T	Finish storage system for Sudoku 9x9 and 4x4
 		14:15-16:15
 		18:15-19:30		1h15m	T	Create convergence time and correctness overlay plot
+16.12.26	10:00-
