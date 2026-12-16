@@ -1,0 +1,1 @@
+ssh -p 5792 poeschko@student<Student Server Number>.ai-lab.jku.at
