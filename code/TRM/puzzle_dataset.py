@@ -44,7 +44,7 @@ class PuzzleDatasetConfig(pydantic.BaseModel):
     seed: int
     dataset_paths: List[str]
     global_batch_size: int
-    eval_batches: int = None
+    eval_batches: int | None = None
     test_set_mode: bool
     epochs_per_iter: int  # Batch X epochs in an iteration to reduce overhead.
     rank: int
