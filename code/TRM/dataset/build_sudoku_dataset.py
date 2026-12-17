@@ -1,3 +1,11 @@
+# Usage (from TRM repo):
+# python dataset/build_sudoku_dataset.py 
+#   --n <4 or 9> 
+#   --source-repo <path to hugging face autor and dataset, e.g. sapientinc/sudoku-extreme>
+#   --output-dir data/<chosen data folder name (withouth specifications)> 
+#   --subsample-size 1000 
+#   --num-aug 1000
+
 import os
 import json
 import csv
