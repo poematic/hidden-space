@@ -2,6 +2,7 @@
 2. Das conda environment schrittweise aufbauen (siehe unten)
 3. adam_atan2 kann nicht installiert werden. Hierfür den nvcc Installer herunterladen (Achtung: groß). Dann in /system/user/studentwork/poeschko installieren (weil noch größer). 
 4. Schließlich das adam-atan2 Repo klonen und daraus das Paket installieren. Anders als auf meiner lokalen Maschine müssen zuvor für die A10 GPU keine Änderungen vorgenommen werden; dies ist CUDA Compute Capability abhängig.
+5. Wandb verbinden
 ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 [poeschko@student06 poeschko]$ conda create -n TRM python=3.10
@@ -792,3 +793,10 @@ Import erfolgreich!
 GPU: NVIDIA A10
 Gewichte verändert: True
 AdamATan2 CUDA-Test erfolgreich!
+(/system/apps/studentenv/poeschko/TRM) [poeschko@student06 poeschko]$ wandb login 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
+wandb: No netrc file found, creating one.
+wandb: Appending key for api.wandb.ai to your netrc file: /system/user/poeschko/.netrc
+wandb: W&B API key is configured. Use `wandb login --relogin` to force relogin
+(/system/apps/studentenv/poeschko/TRM) [poeschko@student06 poeschko]$ wandb login
+wandb: Currently logged in as: poematic (poematic-johannes-kepler-universitaet-linz) to https://api.wandb.ai. Use `wandb login --relogin` to force relogin
+(/system/apps/studentenv/poeschko/TRM) [poeschko@student06 poeschko]$

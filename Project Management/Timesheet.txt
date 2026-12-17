@@ -76,3 +76,4 @@
 		18:15-19:30		1h15m	T	Create convergence time and correctness overlay plot
 16.12.26	10:00-12:45		2h45m	T	Overlay plot for S 4x4, try double boundaries, try large plot, add boundary legend, fix bug
 		14:30-20:00		5h30m	T	Make TRM and Loopscape run on student server
+17.12.26	10:00-
