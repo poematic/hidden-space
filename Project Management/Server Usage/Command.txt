@@ -1,0 +1,8 @@
+CONNECTION
+ssh -p 5792 poeschko@student<Student Server Number>.ai-lab.jku.at
+
+VIA TMUX PROZESSE LAUFEN LASSEN
+1. Im Remote-Terminal tmux new -s trm ausführen.
+2. In tmux dein TRM-Environment aktivieren, in den TRM-Ordner wechseln und deinen Trainingsbefehl starten.
+3. Strg+B, dann D drücken. Damit trennst du dich von der Sitzung, während das Training weiterläuft.
+Später wieder per SSH verbinden und mit tmux attach -t trm zum Training zurückkehren.
