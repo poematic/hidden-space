@@ -1,0 +1,22 @@
+{
+  "plot_type": "Convergence Time and Correctness",
+  "dpi": 100,
+  "model_type": "trm",
+  "task": "sudoku_9x9",
+  "variant": "baseline",
+  "checkpoint_path": "/home/mathi/Thesis/hidden-space/code/TRM/checkpoints/Sudoku-extreme-ss-1000-diff-all-augs-1000-ACT-torch/Sudoku_9x9_Training/step_24025",
+  "data_path": "~/Thesis/hidden-space/code/TRM/data/sudoku-extreme-ss-1000-diff-all-augs-1000",
+  "split": "test",
+  "sample_id": 3,
+  "sudoku": "561.3..............7...41....95......5.....42.3.4.8.57.172.3...........4....162.8",
+  "run_id": "20261215_160720",
+  "use_training_midpoint": true,
+  "midpoint_seed": 0,
+  "slice_seed": 1,
+  "rms_radius": 2.0,
+  "res": 30,
+  "batch_size": 128,
+  "reasoning_steps": 16,
+  "inference_time": "0:04:58",
+  "git_commit": "b2d62b661dafde62cdbaf463353e87c4a92289fd"
+}

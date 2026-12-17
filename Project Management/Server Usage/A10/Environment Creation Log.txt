@@ -3,6 +3,7 @@
 3. adam_atan2 kann nicht installiert werden. Hierfür den nvcc Installer herunterladen (Achtung: groß). Dann in /system/user/studentwork/poeschko installieren (weil noch größer). 
 4. Schließlich das adam-atan2 Repo klonen und daraus das Paket installieren. Anders als auf meiner lokalen Maschine müssen zuvor für die A10 GPU keine Änderungen vorgenommen werden; dies ist CUDA Compute Capability abhängig.
 5. Wandb verbinden
+6. Remote SSH Erweiterung in VS Code installieren (nicht mehr in diesem Log)
 ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 [poeschko@student06 poeschko]$ conda create -n TRM python=3.10
