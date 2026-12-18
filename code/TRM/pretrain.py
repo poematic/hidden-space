@@ -395,9 +395,6 @@ def train_batch(config: PretrainConfig, train_state: TrainState, batch: Any, glo
 
             reduced_metrics["train/lr"] = lr_this_step
 
-            print(f"\nStep {train_state.step}:")
-            for k, v in reduced_metrics.items():
-                print(f"  {k}: {v:.6f}")
             return reduced_metrics
 
 def evaluate(
