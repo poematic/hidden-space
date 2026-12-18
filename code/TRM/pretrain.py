@@ -745,7 +745,7 @@ def launch(hydra_config: DictConfig):
                 
     eval_each_step = False
     each_step_counter = 0
-    each_step_limit = 1 # 50
+    each_step_limit = 0 # 50
     for _iter_id in range(total_iters): # train_iters is the number of epochs between evaluations
         print (f"[Rank {RANK}, World Size {WORLD_SIZE}]: Epoch {_iter_id * train_epochs_per_iter}")
 
