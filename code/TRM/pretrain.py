@@ -1,4 +1,29 @@
-# Usage:
+# Purpose:
+# Train an RRM on logical reasoning tasks like Sudoku, Maze or ARC-AGI 
+# 
+# Usage (example):
+# python pretrain.py \ # wenn GPU 0 verwendet werden soll
+# CUDA_VISIBLE_DEVICES=0,3 torchrun --standalone --nproc-per-node=2 pretrain.py \ # wenn die GPUs 0 und 3 verwendet werden sollen
+# arch=trm \
+# data_paths="[data/sudoku-extreme-1k-aug-1000]" \
+# evaluators="[]" \
+# epochs=50000 \ 
+# eval_interval=5000 \ # => 10 Evaluations
+# lr=1e-4 \
+# puzzle_emb_lr=1e-4 \ 
+# weight_decay=1.0 \ 
+# puzzle_emb_weight_decay=1.0 \
+# arch.mlp_t=True \ 
+# arch.pos_encodings=none \
+# arch.L_layers=2 \
+# arch.H_cycles=3 \ 
+# arch.L_cycles=6 \
+# +run_name=${run_name} \ 
+# ema=True
+
+# Prinzipiell können alle Parameter in config/cfg_pretrain.yaml und /arch/trm.yaml bestimmt werden. Diese finden Eingang in das Objekt 
+# hydra_config. Darüberhinaus können aber auch solche beim Befehl mitgegeben werden, die erst in PretrainConfig einem Attribut zugewiesen 
+# werden (z.B. run_name). 
 
 from typing import Optional, Any, Sequence, List
 from dataclasses import dataclass
