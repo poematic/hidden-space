@@ -1,1 +1,0 @@
-global_batch_size=16, erst dann läuft das Training auf meiner GPU (dauert aber sehr lange)
