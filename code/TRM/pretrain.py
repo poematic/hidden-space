@@ -626,7 +626,7 @@ def load_synced_config(hydra_config: DictConfig, rank: int, world_size: int) -> 
     return objects[0]  # type: ignore
 
 
-def set_plot_order(metrics, mode: Literal["train", "eval"]):
+def set_wandb_order(metrics, mode: Literal["train", "eval"]):
     assert mode in ("train", "eval")
     
     train_order = ["q_halt_loss", "lm_loss", "lr", "q_halt_accuracy", "accuracy", "exact_accuracy", "steps", "count", "solved_count"]
@@ -724,8 +724,12 @@ def launch(hydra_config: DictConfig):
         ema_helper.register(train_state.model)
 
     # Training Loop
+    eval_each_step = False
+    each_step_counter = 0
+    each_step_limit = 0 # 50
+    
     def eval_wrap(_iter_id, train_state): 
-        if _iter_id >= config.min_eval_interval:
+        if _iter_id == -1 or _iter_id >= config.min_eval_interval:
             ############ Evaluation
             if RANK == 0:
                 print("EVALUATE")
@@ -747,7 +751,7 @@ def launch(hydra_config: DictConfig):
 
             if RANK == 0 and metrics is not None:
                 metrics["eval/num_params"] = sum(x.numel() for x in train_state.model.parameters())
-                metrics = set_plot_order(metrics, mode="eval")
+                metrics = set_wandb_order(metrics, mode="eval")
                 wandb.log(metrics, step=train_state.step)
                 
             ############ Checkpointing
@@ -759,11 +763,10 @@ def launch(hydra_config: DictConfig):
             if config.ema:
                 del train_state_eval
                 
-            train_state.model.train()
-                
-    eval_each_step = False
-    each_step_counter = 0
-    each_step_limit = 0 # 50
+            train_state.model.train()            
+    
+    eval_wrap(-1, train_state)
+    
     for _iter_id in range(total_iters): # train_iters is the number of epochs between evaluations
         print (f"[Rank {RANK}, World Size {WORLD_SIZE}]: Epoch {_iter_id * train_epochs_per_iter}")
 
@@ -778,7 +781,7 @@ def launch(hydra_config: DictConfig):
             )
 
             if RANK == 0 and metrics is not None:
-                metrics = set_plot_order(metrics, mode="train")
+                metrics = set_wandb_order(metrics, mode="train")
                 wandb.log(metrics, step=train_state.step)
                 progress_bar.update(train_state.step - progress_bar.n)  # type: ignore
             if config.ema:
