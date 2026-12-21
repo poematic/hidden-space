@@ -25,7 +25,7 @@
 # hydra_config. Darüberhinaus können aber auch solche beim Befehl mitgegeben werden, die erst in PretrainConfig einem Attribut zugewiesen 
 # werden (z.B. run_name). 
 
-from typing import Optional, Any, Sequence, List
+from typing import Optional, Any, Sequence, List, Literal
 from dataclasses import dataclass
 import os
 import math
@@ -626,6 +626,23 @@ def load_synced_config(hydra_config: DictConfig, rank: int, world_size: int) -> 
     return objects[0]  # type: ignore
 
 
+def set_plot_order(metrics, mode: Literal["train", "eval"]):
+    assert mode in ("train", "eval")
+    
+    train_order = ["q_halt_loss", "lm_loss", "lr", "q_halt_accuracy", "accuracy", "exact_accuracy", "steps", "count", "solved_count"]
+    eval_order = ["q_halt_loss", "lm_loss", "num_params", "q_halt_accuracy", "accuracy", "exact_accuracy", "steps", "count", "solved_count"]
+        
+    if mode == "train":
+        order = ["train/" + metric for metric in train_order]
+    else:
+        order = ["eval/" + metric for metric in eval_order]
+        
+    return {
+        f"{mode}/{order.index(key):02d}_{key.removeprefix(f'{mode}/')}": value
+        for key, value in metrics.items()
+    }
+
+
 @hydra.main(config_path="config", config_name="cfg_pretrain", version_base=None)
 def launch(hydra_config: DictConfig):
     RANK = 0
@@ -700,7 +717,6 @@ def launch(hydra_config: DictConfig):
             name=config.run_name, 
             config=config.model_dump(), 
             settings=wandb.Settings(_disable_stats=True))  # type: ignore
-        wandb.log({"num_params": sum(x.numel() for x in train_state.model.parameters())}, step=0)
         save_code_and_config(config)
     if config.ema:
         print('Setup EMA')
@@ -730,6 +746,8 @@ def launch(hydra_config: DictConfig):
                 cpu_group=CPU_PROCESS_GROUP)
 
             if RANK == 0 and metrics is not None:
+                metrics["eval/num_params"] = sum(x.numel() for x in train_state.model.parameters())
+                metrics = set_plot_order(metrics, mode="eval")
                 wandb.log(metrics, step=train_state.step)
                 
             ############ Checkpointing
@@ -760,6 +778,7 @@ def launch(hydra_config: DictConfig):
             )
 
             if RANK == 0 and metrics is not None:
+                metrics = set_plot_order(metrics, mode="train")
                 wandb.log(metrics, step=train_state.step)
                 progress_bar.update(train_state.step - progress_bar.n)  # type: ignore
             if config.ema:
