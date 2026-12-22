@@ -1,0 +1,22 @@
+{
+  "plot_type": "Convergence Time and Correctness",
+  "dpi": 100,
+  "model_type": "trm",
+  "task": "sudoku_9x9",
+  "variant": "baseline",
+  "checkpoint_path": "../TRM/checkpoints/Sudoku-9x9-extreme-ss-1000-diff-all-augs-1000-ACT-torch/Sudoku_9x9_Server/step_87885",
+  "data_path": "../TRM/data/sudoku-9x9-extreme-ss-1000-diff-all-augs-1000",
+  "split": "test",
+  "sample_id": 43,
+  "sudoku": ".8.2....7..2.5..8...4..81...2...5.1...9.....665....7.....94.3......3.....4...1.7.",
+  "run_id": "20261222_124429",
+  "use_training_midpoint": true,
+  "midpoint_seed": 0,
+  "slice_seed": 0,
+  "rms_radius": 2.0,
+  "res": 200,
+  "batch_size": 2560,
+  "reasoning_steps": 16,
+  "inference_time": "0:51:49",
+  "git_commit": "ee993eba47952289227b0315468ff1b80cdf0a18"
+}
