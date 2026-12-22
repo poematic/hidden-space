@@ -5,7 +5,7 @@
 #   --output-dir data/<chosen data folder name (withouth specifications)> 
 #   --subsample-size 1000 
 #   --num-aug 1000
-#   --percent 10
+#   --percent 10 # At maximum 50%
 
 import os
 import json
